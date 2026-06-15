@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Brief refinement #2: AskBot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Lora', Georgia, serif; background: #faf9f5; padding: 2rem; color: #141413; line-height: 1.5; }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    h1 { font-family: 'Poppins', sans-serif; margin-bottom: 0.25rem; font-size: 1.6rem; font-weight: 600; }
+    .subtitle { color: #807d70; margin-bottom: 2rem; font-style: italic; font-size: 0.95rem; }
+    .question-card { background: white; border-radius: 8px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.06); border: 1px solid #ece9dd; }
+    .q-num { font-family: 'Poppins', sans-serif; font-size: 0.75rem; color: #b0aea5; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.3rem; }
+    .q-text { font-family: 'Poppins', sans-serif; font-weight: 500; font-size: 1.05rem; margin-bottom: 0.9rem; color: #141413; }
+    .q-type { font-size: 0.78rem; color: #b0aea5; font-style: italic; margin-left: 0.5rem; }
+    .options { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.9rem; }
+    .option { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.5rem 0.7rem; border-radius: 5px; cursor: pointer; transition: background 0.12s; }
+    .option:hover { background: #faf9f5; }
+    .option input { margin-top: 0.25rem; cursor: pointer; accent-color: #d97757; }
+    .option span { flex: 1; }
+    .custom-label { font-family: 'Poppins', sans-serif; font-size: 0.78rem; color: #807d70; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.3rem; display: block; }
+    textarea { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid #e8e6dc; border-radius: 5px; font-family: 'Lora', Georgia, serif; font-size: 0.95rem; resize: vertical; min-height: 56px; background: #fdfcf7; }
+    textarea:focus { outline: none; border-color: #d97757; background: white; box-shadow: 0 0 0 2px rgba(217,119,87,0.12); }
+    .actions { position: sticky; bottom: 1rem; margin-top: 2rem; display: flex; justify-content: flex-end; gap: 0.6rem; }
+    .btn { font-family: 'Poppins', sans-serif; font-weight: 500; padding: 0.7rem 1.4rem; border: none; border-radius: 6px; cursor: pointer; font-size: 0.95rem; box-shadow: 0 2px 6px rgba(0,0,0,0.1); transition: transform 0.08s, box-shadow 0.12s; }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0,0,0,0.15); }
+    .btn:active { transform: translateY(0); }
+    .btn-export { background: #d97757; color: white; }
+    .btn-export:hover { background: #c4613f; }
+    .btn-export.copied { background: #4a7c4a; }
+    .btn-reset { background: #ece9dd; color: #141413; }
+    .btn-reset:hover { background: #ddd9c8; }
+    .status { text-align: right; font-size: 0.85rem; color: #807d70; margin-top: 0.6rem; min-height: 1.2em; }
+    .status.ok { color: #4a7c4a; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Brief refinement #2: AskBot</h1>
+    <p class="subtitle">Дополнительные вопросы — уточняем пробелы из первого круга. Когда закончишь, нажми <strong>Copy JSON</strong> и вставь в чат с Claude.</p>
+
+    <div id="questions"></div>
+
+    <div class="actions">
+      <button class="btn btn-reset" onclick="resetAll()">Сбросить</button>
+      <button class="btn btn-export" id="btn-copy" onclick="copyAnswers()">Copy JSON</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const QUESTIONS = [
+      {
+        "id": "mvp_done",
+        "type": "single",
+        "question": "Что считаем готовым MVP — когда мы можем сказать, что бот 'работает'?",
+        "options": [
+          "Студент задаёт вопрос /ask, админ делает /export и получает файл со списком — этого достаточно для первого созвона",
+          "MVP + работают действия 'разобран'/'скрыть' и анонимный режим",
+          "MVP + поддержка нескольких чатов одновременно с разными админами",
+          "Полный функционал из брифа (включая автонедельные сессии) — без него не запускаемся"
+        ]
+      },
+      {
+        "id": "deadline",
+        "type": "single",
+        "question": "К какому сроку нужен рабочий MVP?",
+        "options": [
+          "В ближайшие выходные — следующий созвон уже скоро",
+          "В течение недели",
+          "В течение 2-3 недель",
+          "Без жёсткого дедлайна — делаем спокойно"
+        ]
+      },
+      {
+        "id": "bootstrap",
+        "type": "single",
+        "question": "Как назначается первый админ в новом чате, куда добавили бота?",
+        "options": [
+          "Владелец бота (я) добавляет вручную через команду в личке: /add_admin <chat_id> <user_id>",
+          "Первый, кто запустит /init в чате — становится админом этого чата (но только если он admin самой Telegram-группы)",
+          "Бот при добавлении в чат сам пишет: 'админы Telegram-группы автоматически считаются админами бота'",
+          "Через конфиг-файл при деплое — список (chat_id, admin_user_id) задаётся заранее"
+        ]
+      },
+      {
+        "id": "lifecycle_diff",
+        "type": "single",
+        "question": "Чем 'отметить как разобран' отличается от 'скрыть из списка'?",
+        "options": [
+          "Это два названия одного и того же действия — оставить только одно ('разобран')",
+          "'Разобран' = обсудили на созвоне; 'скрыть' = неактуально/дубликат/мусор. Оба убирают из активного списка, но в БД разные статусы",
+          "'Разобран' оставляет в архиве и виден при /export --all; 'скрыть' — только в БД, в выгрузке не показывается",
+          "Нужно подумать ещё — пока оставь оба, разделим позже"
+        ]
+      },
+      {
+        "id": "anon_mechanic",
+        "type": "single",
+        "question": "Как студент помечает вопрос анонимным?",
+        "options": [
+          "Отдельная команда /ask_anon <текст> — две команды, всё явно",
+          "Флаг внутри /ask — например, /ask --anon <текст>",
+          "Бот в ответ на /ask присылает в личку студенту вопрос 'опубликовать с именем или анонимно?' с двумя кнопками",
+          "По умолчанию все вопросы анонимны, отдельный /ask_named для именных"
+        ]
+      },
+      {
+        "id": "export_format",
+        "type": "multi",
+        "question": "Какой формат файла нужен в /export? (можно несколько)",
+        "options": [
+          "Markdown (.md) — удобно читать в Telegram/редакторе, можно копировать в заметки",
+          "TXT — простой текст, без форматирования",
+          "CSV — если захочется грузить в таблицу/Excel",
+          "Просто сообщением в чат (без файла), если вопросов мало"
+        ]
+      },
+      {
+        "id": "week_boundary",
+        "type": "single",
+        "question": "Когда именно стартует новая недельная сессия?",
+        "options": [
+          "Понедельник 00:00 по Москве (UTC+3)",
+          "Понедельник 00:00 по локальному времени каждого чата (настройка на чат)",
+          "В момент, когда админ делает /export — этот экспорт автоматически 'закрывает' сессию, следующий /ask открывает новую",
+          "Нужно подумать — выбери ты разумный дефолт"
+        ]
+      },
+      {
+        "id": "hosting_choice",
+        "type": "single",
+        "question": "Какой бесплатный хостинг для старта? (важно: free Render усыпляет приложение, fly.io даёт always-on в free tier с лимитами)",
+        "options": [
+          "fly.io — есть always-on free tier, хорошо для бота",
+          "Railway — бесплатный кредит на месяц, потом платно",
+          "Render — free tier есть, но веб-сервисы спят (для бота через polling может прокатить)",
+          "Без разницы — выбери ты лучший под Python + aiogram + долгоживущий polling"
+        ]
+      }
+    ];
+    const TITLE = "Brief refinement #2: AskBot";
+
+    function render() {
+      const root = document.getElementById('questions');
+      root.innerHTML = '';
+      QUESTIONS.forEach((q, idx) => {
+        const card = document.createElement('div');
+        card.className = 'question-card';
+        card.dataset.qid = q.id;
+
+        const typeLabel = q.type === 'multi' ? '(можно несколько)' : '(один вариант)';
+        const inputType = q.type === 'multi' ? 'checkbox' : 'radio';
+
+        const optsHtml = (q.options || []).map((opt, i) => `
+          <label class="option">
+            <input type="${inputType}" name="q-${q.id}" value="${escapeAttr(opt)}" data-qid="${q.id}">
+            <span>${escapeHtml(opt)}</span>
+          </label>
+        `).join('');
+
+        card.innerHTML = `
+          <div class="q-num">Вопрос ${idx + 1} из ${QUESTIONS.length}</div>
+          <div class="q-text">${escapeHtml(q.question)} <span class="q-type">${typeLabel}</span></div>
+          <div class="options">${optsHtml}</div>
+          <label class="custom-label" for="custom-${q.id}">Свой ответ / уточнение</label>
+          <textarea id="custom-${q.id}" data-qid="${q.id}" placeholder="Если ни один вариант не подходит — впиши сюда. Можно дополнить выбранные варианты."></textarea>
+        `;
+        root.appendChild(card);
+      });
+    }
+
+    function collectAnswers() {
+      return QUESTIONS.map(q => {
+        const inputs = document.querySelectorAll(`input[data-qid="${q.id}"]:checked`);
+        const selected = Array.from(inputs).map(i => i.value);
+        const custom = (document.getElementById(`custom-${q.id}`).value || '').trim();
+        return {
+          id: q.id,
+          question: q.question,
+          selected_options: selected,
+          custom_text: custom
+        };
+      });
+    }
+
+    async function copyAnswers() {
+      const payload = {
+        title: TITLE,
+        exported_at: new Date().toISOString(),
+        answers: collectAnswers()
+      };
+      const json = JSON.stringify(payload, null, 2);
+      const filled = payload.answers.filter(a => a.selected_options.length || a.custom_text).length;
+      const status = document.getElementById('status');
+      const btn = document.getElementById('btn-copy');
+
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(json);
+        ok = true;
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = json;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+        document.body.removeChild(ta);
+      }
+
+      if (ok) {
+        status.textContent = `Скопировано в буфер (заполнено ${filled} из ${QUESTIONS.length}). Вставь в чат с Claude.`;
+        status.classList.add('ok');
+        btn.textContent = 'Скопировано ✓';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = 'Copy JSON'; btn.classList.remove('copied'); }, 2500);
+      } else {
+        status.textContent = 'Не удалось скопировать автоматически — выдели JSON ниже и скопируй вручную.';
+        status.classList.remove('ok');
+        showFallback(json);
+      }
+    }
+
+    function showFallback(json) {
+      let pre = document.getElementById('fallback-json');
+      if (!pre) {
+        pre = document.createElement('textarea');
+        pre.id = 'fallback-json';
+        pre.style.width = '100%';
+        pre.style.minHeight = '200px';
+        pre.style.marginTop = '1rem';
+        pre.style.fontFamily = 'monospace';
+        pre.style.fontSize = '0.8rem';
+        document.querySelector('.wrap').appendChild(pre);
+      }
+      pre.value = json;
+      pre.select();
+    }
+
+    function resetAll() {
+      if (!confirm('Сбросить все ответы?')) return;
+      document.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(i => { i.checked = false; });
+      document.querySelectorAll('textarea').forEach(t => { t.value = ''; });
+      const status = document.getElementById('status');
+      status.textContent = 'Очищено';
+      status.classList.remove('ok');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function escapeAttr(s) {
+      return String(s).replace(/"/g, '&quot;');
+    }
+
+    render();
+  </script>
+</body>
+</html>

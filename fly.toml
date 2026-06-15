@@ -1,0 +1,23 @@
+app = "askbot"
+primary_region = "fra"
+
+[build]
+
+[env]
+  DB_PATH = "/data/askbot.db"
+  DEFAULT_TIMEZONE = "Europe/Moscow"
+
+[mounts]
+  source = "askbot_data"
+  destination = "/data"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256
+
+[processes]
+  app = "askbot"
+
+[deploy]
+  strategy = "immediate"
